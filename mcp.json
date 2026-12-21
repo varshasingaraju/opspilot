@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "opspilot-metrics": {
+      "command": "uv",
+      "args": ["run", "python", "-m", "opspilot.mcp_servers.metrics_server"]
+    },
+    "opspilot-logs": {
+      "command": "uv",
+      "args": ["run", "python", "-m", "opspilot.mcp_servers.logs_server"]
+    },
+    "opspilot-infra": {
+      "command": "uv",
+      "args": ["run", "python", "-m", "opspilot.mcp_servers.infra_server"]
+    },
+    "opspilot-knowledge": {
+      "command": "uv",
+      "args": ["run", "python", "-m", "opspilot.mcp_servers.knowledge_server"]
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# The dashboard can break the shop and approve fixes, so it must only be reachable
+# from this computer, never from the local network or the internet.
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+
+[browser]
+gatherUsageStats = false

@@ -1,0 +1,59 @@
+# Continuous integration: GitHub runs this on every push and pull request.
+#
+#   checks            fast, free, no API key: unit tests, every file compiles, retrieval quality
+#                     gate, and the ShopLite image builds
+#   agent-smoke-test  the real agent on 2 real incidents in a real ShopLite. It needs the
+#                     GROQ_API_KEY repository secret, so it only runs when started by hand
+#                     (Actions tab -> ci -> Run workflow) or on the weekly schedule.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays 06:00 UTC
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Python 3.12 and the locked dependencies
+        run: uv sync --locked
+      - name: Unit tests (the policy engine's safety rules)
+        run: uv run pytest -q
+      - name: Every Python file compiles
+        run: uv run python -m compileall -q opspilot evals tools shoplite tests
+      - name: Retrieval quality gate (runbook search must keep finding the right runbook)
+        run: uv run python evals/retrieval_eval.py --min-hit3 0.9
+      - name: ShopLite image builds
+        run: docker build -t shoplite:latest shoplite
+
+  agent-smoke-test:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Start ShopLite and its alarm system
+        run: docker compose up -d --build
+      - name: Run 2 incidents through both agents (in their own results folder)
+        run: uv run python evals/run_evals.py --label ci --only payments-bank-timeout,payments-crash
+      - name: The team must diagnose both correctly
+        run: uv run python evals/report.py --label ci --min-team-diagnosis 1.0
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-results
+          path: evals/results/ci/
+      - name: Stop ShopLite
+        if: always()
+        run: docker compose down -v

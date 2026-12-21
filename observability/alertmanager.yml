@@ -1,0 +1,16 @@
+# Alertmanager: receives alarms from Prometheus and "rings OpsPilot's doorbell"
+# by sending them to a web address (a webhook).
+route:
+  receiver: opspilot
+  group_by: [alertname, service]
+  group_wait: 5s         # wait briefly so alarms firing together arrive together
+  group_interval: 30s
+  repeat_interval: 1h
+
+receivers:
+  - name: opspilot
+    webhook_configs:
+      # host.docker.internal means "the Windows machine running Docker", where the
+      # OpsPilot API listens (uv run python -m opspilot.api).
+      - url: http://host.docker.internal:8000/alerts
+        send_resolved: true

@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+*.db
+.env
+.env.*
+.cache/
+runs/
+data/
+evals/results/lab-data/
+.pytest_cache/
+node_modules/
+dist/
+build/
+*.log
+.vscode/

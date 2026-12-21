@@ -1,0 +1,6 @@
+# Packages the ShopLite services need. Exact versions are pinned in requirements.txt:
+#   uv pip compile shoplite/requirements.in -o shoplite/requirements.txt --python-version 3.12
+fastapi
+uvicorn
+httpx
+prometheus-client

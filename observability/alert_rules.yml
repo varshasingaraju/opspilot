@@ -1,0 +1,45 @@
+# Alarm rules. Most watch what customers actually feel (failed or slow checkouts
+# at the gateway), not every internal detail. Finding the cause behind the
+# symptom is OpsPilot's job. Two exceptions are always worth an alarm: a service
+# that stopped completely, and a service using all the CPU it's allowed.
+groups:
+  - name: shoplite
+    rules:
+      - alert: CheckoutErrorRateHigh
+        expr: |
+          sum(rate(http_requests_total{service="gateway", status=~"5.."}[1m]))
+            / sum(rate(http_requests_total{service="gateway"}[1m]))
+          > 0.05
+        for: 20s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of customer requests are failing at the gateway"
+
+      - alert: CheckoutLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{service="gateway"}[1m])))
+          > 1
+        for: 20s
+        labels:
+          severity: warning
+        annotations:
+          summary: "The slowest 5% of customer requests take over {{ $value | humanizeDuration }}"
+
+      - alert: ServiceDown
+        expr: up{job="shoplite"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus cannot reach the {{ $labels.service }} service"
+
+      - alert: ServiceCpuSaturated
+        # Each service may use at most 0.5 CPU cores (see docker-compose.yml).
+        expr: rate(process_cpu_seconds_total{job="shoplite"}[1m]) > 0.4
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} is using {{ $value | printf \"%.2f\" }} CPU cores (its limit is 0.5)"

@@ -1,0 +1,84 @@
+# ShopLite (the practice shop) and its alarm system.
+#   Start everything:   docker compose up -d --build
+#   See what's running: docker compose ps
+#   Stop everything:    docker compose down      (add -v to also delete stored data)
+name: opspilot
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}   # at most 30 MB of logs per container
+
+x-shoplite: &shoplite
+  build: ./shoplite
+  image: shoplite:latest
+  restart: "no"          # a crashed service stays down until someone restarts it
+  mem_limit: 256m
+  cpus: 0.5
+  volumes:
+    - shoplite-data:/data
+  logging: *logging
+
+services:
+  gateway:
+    <<: *shoplite
+    environment: {SERVICE_NAME: gateway}
+    ports: ["127.0.0.1:8080:8000"]
+
+  orders:
+    <<: *shoplite
+    environment: {SERVICE_NAME: orders}
+    ports: ["127.0.0.1:8081:8000"]
+
+  payments:
+    <<: *shoplite
+    environment: {SERVICE_NAME: payments}
+    ports: ["127.0.0.1:8082:8000"]
+
+  inventory:
+    <<: *shoplite
+    environment: {SERVICE_NAME: inventory}
+    ports: ["127.0.0.1:8083:8000"]
+
+  bank:
+    <<: *shoplite
+    environment: {SERVICE_NAME: bank}
+    ports: ["127.0.0.1:8084:8000"]
+
+  traffic:
+    <<: *shoplite
+    command: ["python", "-m", "app.traffic"]
+    environment: {TARGET: "http://gateway:8000", CHECKOUTS_PER_SECOND: "2"}
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on: [gateway]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d     # keep only 2 days of numbers...
+      - --storage.tsdb.retention.size=300MB  # ...and never more than 300 MB
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 300m
+    logging: *logging
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports: ["127.0.0.1:9093:9093"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 100m
+    logging: *logging
+
+volumes:
+  shoplite-data:
+  prometheus-data:
